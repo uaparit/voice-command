@@ -1,0 +1,32 @@
+[Unit]
+Description=signal-cli daemon (local only, for signal-bridge)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=signal
+Group=signal
+# Own file with SIGNAL_ACCOUNT only: signal-cli does not get BRIDGE_TOKEN
+EnvironmentFile=/etc/signal-bridge/signal-cli.env
+# Receives continuously (needed to keep the linked device current), but stores
+# no attachments/stories/avatars/stickers and prints nothing to stdout.
+ExecStart=/opt/signal-cli/signal-cli --data-dir /var/lib/signal-cli -a ${SIGNAL_ACCOUNT} daemon \
+  --http=127.0.0.1:7583 --receive-mode=on-start \
+  --ignore-attachments --ignore-stories --ignore-avatars --ignore-stickers --no-receive-stdout
+Restart=on-failure
+RestartSec=10
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/signal-cli
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

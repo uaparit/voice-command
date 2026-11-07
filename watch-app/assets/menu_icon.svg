@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="25" height="25" viewBox="0 0 25 25">
+  <!-- Die Uhr faerbt Menue-Icons selbst ein; hier nur die Form -->
+  <rect x="9" y="1.5" width="7" height="13" rx="3.5" fill="#000000"/>
+  <path d="M5.5 11 a7 7 0 0 0 14 0" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="12.5" y1="18.5" x2="12.5" y2="21.5" stroke="#000000" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="8.5" y1="22.5" x2="16.5" y2="22.5" stroke="#000000" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

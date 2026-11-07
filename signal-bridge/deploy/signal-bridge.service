@@ -1,0 +1,28 @@
+[Unit]
+Description=Signal bridge for Voice Command Service (send only)
+After=signal-cli.service
+Requires=signal-cli.service
+
+[Service]
+Type=simple
+# Own user: the bridge cannot reach the Signal keys in /var/lib/signal-cli
+User=signal-bridge
+Group=signal-bridge
+EnvironmentFile=/etc/signal-bridge/signal-bridge.env
+ExecStart=/usr/bin/python3 /opt/signal-bridge/signal_bridge.py
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

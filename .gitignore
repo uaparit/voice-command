@@ -1,0 +1,7 @@
+build/
+.lock-waf*
+node_modules/
+__pycache__/
+*.pyc
+# Signing key: never in the repo, but back it up (needed for updates)
+android/keystore/

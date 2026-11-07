@@ -1,0 +1,33 @@
+[Unit]
+Description=Pebble speech recognition (Parakeet/Whisper)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pebble-stt
+Group=pebble-stt
+EnvironmentFile=/etc/pebble-stt/pebble-stt.env
+# After the first download no network needed: load the model from the cache only
+Environment=HF_HUB_OFFLINE=1
+Environment=ORT_DISABLE_TELEMETRY=1
+ExecStart=/opt/pebble-stt/venv/bin/python /opt/pebble-stt/pebble_stt.py
+Restart=on-failure
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/opt/pebble-stt /var/lib/pebble-stt
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,70 @@
+{
+  "name": "voice-command",
+  "author": "uaparit Basstardo",
+  "version": "1.0.0",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Voice Command",
+    "uuid": "42f23bd4-0a7c-4483-8aa4-1950e82d112d",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "emery",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "messageKeys": [
+      "Result",
+      "Error",
+      "Reply",
+      "ReplyFailed",
+      "ConfirmId",
+      "Confirm",
+      "Tones",
+      "Hangup",
+      "Call",
+      "Discard",
+      "StopRing",
+      "Dictation",
+      "Dictated",
+      "Touch",
+      "Hints",
+      "German",
+      "Kind",
+      "Head",
+      "Notice",
+      "Reminder",
+      "ReminderSync",
+      "ReminderId",
+      "ReminderAt",
+      "ReminderText",
+      "ReminderStop",
+      "ReminderTone",
+      "ReminderVibe"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "MENU_ICON",
+          "file": "menu_icon.png",
+          "menuIcon": true
+        }
+      ]
+    },
+    "capabilities": [
+      "configurable"
+    ],
+    "usesPermissions": [
+      "WatchMicrophone",
+      "Internet",
+      "LocalNetwork"
+    ]
+  }
+}

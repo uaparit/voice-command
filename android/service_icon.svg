@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="288" viewBox="-48 -48 288 288">
+  <!-- Vordergrund des adaptiven Icons: sichtbar ist nur der Kreis r=96 (72 von 108 dp) -->
+  <circle cx="96" cy="96" r="98" fill="#000"/>
+  <circle cx="96" cy="96" r="66" fill="#2A7DE1"/>
+  <g font-family="DejaVu Sans" font-weight="bold" font-size="22" fill="#fff" text-anchor="middle">
+    <text x="96" y="25" transform="rotate(-24.0 96 96)">V</text>
+    <text x="96" y="25" transform="rotate(-9.5 96 96)">O</text>
+    <text x="96" y="25" transform="rotate(1.7 96 96)">I</text>
+    <text x="96" y="25" transform="rotate(11.9 96 96)">C</text>
+    <text x="96" y="25" transform="rotate(24.7 96 96)">E</text>
+    <text x="96" y="183" transform="rotate(46.5 96 96)">C</text>
+    <text x="96" y="183" transform="rotate(32.4 96 96)">O</text>
+    <text x="96" y="183" transform="rotate(16.2 96 96)">M</text>
+    <text x="96" y="183" transform="rotate(-1.1 96 96)">M</text>
+    <text x="96" y="183" transform="rotate(-16.7 96 96)">A</text>
+    <text x="96" y="183" transform="rotate(-31.0 96 96)">N</text>
+    <text x="96" y="183" transform="rotate(-45.7 96 96)">D</text>
+  </g>
+  <circle cx="17" cy="96" r="3.5" fill="#fff"/>
+  <circle cx="175" cy="96" r="3.5" fill="#fff"/>
+  <g transform="translate(96 96) scale(0.82) translate(-96 -97)" fill="none" stroke="#E53935" stroke-width="9" stroke-linecap="round">
+    <rect x="80" y="44" width="32" height="64" rx="16" fill="#E53935" stroke="none"/>
+    <path d="M64 92 a32 32 0 0 0 64 0"/>
+    <line x1="96" y1="124" x2="96" y2="146"/>
+    <line x1="76" y1="150" x2="116" y2="150"/>
+  </g>
+</svg>

@@ -1,0 +1,21 @@
+# Alternative to nginx: /etc/caddy/Caddyfile. Caddy gets the certificate itself.
+# Adjust "stt.example.com". Caddy has no built-in request limit; access logs are
+# off unless a "log" directive is added.
+stt.example.com {
+	handle /v1/transcribe {
+		# 60 s of audio = about 1.9 MB
+		request_body {
+			max_size 2MB
+		}
+		reverse_proxy 127.0.0.1:8080
+	}
+	# Only with signal-bridge on this machine
+	handle /signal/v1/send {
+		uri strip_prefix /signal
+		reverse_proxy 127.0.0.1:8081
+	}
+	# /health deliberately not exposed
+	handle {
+		respond 404
+	}
+}
