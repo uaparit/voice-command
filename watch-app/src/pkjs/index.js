@@ -76,6 +76,7 @@ function cleanSettings(s) {
     tones: s.tones !== false,
     touch: s.touch !== false,
     hints: s.hints !== false,
+    askQuit: s.askQuit !== false,
     confirmCalls: s.confirmCalls !== false,
     reminderSound: s.reminderSound === 'ringtone' ? 'ringtone' : 'alarm',
     reminderDevice: s.reminderDevice === 'phone' ? 'phone' : 'watch',
@@ -103,8 +104,8 @@ function t(de, en) {
 function sendWatchSettings(sent) {
   var s = loadSettings();
   sendToWatch({ Tones: s.tones ? 1 : 0, Dictation: s.stt === 'pebble' ? 1 : 0, Touch: s.touch ? 1 : 0,
-    Hints: s.hints ? 1 : 0, German: s.lang === 'de' ? 1 : 0, ReminderTone: s.reminderTone ? 1 : 0,
-    ReminderVibe: s.reminderVibe ? 1 : 0 }, sent);
+    Hints: s.hints ? 1 : 0, AskQuit: s.askQuit ? 1 : 0, German: s.lang === 'de' ? 1 : 0,
+    ReminderTone: s.reminderTone ? 1 : 0, ReminderVibe: s.reminderVibe ? 1 : 0 }, sent);
 }
 
 function utf8Truncate(text, maxBytes) {

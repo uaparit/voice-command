@@ -19,4 +19,8 @@ void reminder_stopped_on_phone(int32_t id);
 // Ringing reminder shown: Select does nothing then
 bool reminder_showing(void);
 
+// Back on a reminder (ringing or done): acknowledge and leave the app
 bool reminder_back(void);
+
+// Cancel a pending auto-close, e.g. when the user starts a new command
+void reminder_cancel_close(void);

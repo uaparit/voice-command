@@ -19,6 +19,7 @@ static void prv_select(void) {
   if (view_quit_asking()) {
     window_stack_pop(true);
   } else if (!reminder_showing()) {
+    reminder_cancel_close();  // the user keeps going: do not auto-close after a reminder
     voice_select();  // during a call and find my phone voice does nothing either
   }
 }
@@ -31,7 +32,11 @@ static void prv_back_click(ClickRecognizerRef recognizer, void *context) {
   if (view_quit_asking()) {
     view_set_quit_asking(false);
   } else if (!reminder_back() && !voice_back()) {
-    view_set_quit_asking(true);
+    if (view_ask_quit()) {
+      view_set_quit_asking(true);
+    } else {
+      window_stack_pop(true);  // leave at once without asking
+    }
   }
 }
 

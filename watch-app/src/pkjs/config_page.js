@@ -173,6 +173,9 @@ module.exports = function buildConfigPage(version, lang, speaker) {
     '<label class="check"><input id="hints" type="checkbox"> ' + t('Tasten-Hinweise', 'Button hints') + '</label>' +
     '<div class="hint">' + t('Fußzeile, was Back und Select gerade tun, z. B. „Select: senden“.',
       'Footer saying what Back and Select do, e.g. “Select: send”.') + '</div>' +
+    '<label class="check"><input id="askQuit" type="checkbox"> ' + t('Beim Schließen fragen', 'Ask before closing') + '</label>' +
+    '<div class="hint">' + t('Back fragt „Beenden?“, bevor die App schließt. Aus: Back schließt sofort.',
+      'Back asks “Quit?” before closing the app. Off: Back closes at once.') + '</div>' +
     '</div>' +
 
     '</div>' +
@@ -197,6 +200,7 @@ module.exports = function buildConfigPage(version, lang, speaker) {
     '$("url").value=s.url||"";$("token").value=s.token||"";' +
     '$("useService").checked=s.service===true;$("port").value=s.servicePort||1821;' +
     '$("key").value=s.serviceKey||"";$("tones").checked=s.tones!==false;$("touch").checked=s.touch!==false;$("hints").checked=s.hints!==false;' +
+    '$("askQuit").checked=s.askQuit!==false;' +
     '$("confirmCalls").checked=s.confirmCalls!==false;$("reminderSound").value=s.reminderSound||"alarm";' +
     '$("reminderDevice").value=s.reminderDevice||"watch";' +
     '$("reminderTone").checked=s.reminderTone!==false;$("reminderVibe").checked=s.reminderVibe!==false;' +
@@ -245,6 +249,7 @@ module.exports = function buildConfigPage(version, lang, speaker) {
     'groqLanguage:$("groqLanguage").value,url:$("url").value.trim(),token:$("token").value.trim(),' +
     'service:$("useService").checked,servicePort:parseInt($("port").value,10)||1821,' +
     'serviceKey:$("key").value.trim(),tones:$("tones").checked,touch:$("touch").checked,hints:$("hints").checked,' +
+    'askQuit:$("askQuit").checked,' +
     'confirmCalls:$("confirmCalls").checked,reminderSound:$("reminderSound").value,' +
     'reminderDevice:$("reminderDevice").value,reminderTone:$("reminderTone").checked,' +
     'reminderVibe:$("reminderVibe").checked};' +

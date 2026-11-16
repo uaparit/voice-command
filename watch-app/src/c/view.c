@@ -9,6 +9,7 @@
 #include "sent.h"
 
 #define PERSIST_KEY_HINTS 3
+#define PERSIST_KEY_ASK_QUIT 8
 
 #define SB_TEXT_LEN 1024  // Preview; the service rejects longer ones
 #define SB_REPLY_LEN 128
@@ -35,6 +36,7 @@ static bool s_reply_failed;
 static SbMessageKind s_message_kind;
 static bool s_quit_asking;
 static bool s_hints = true;
+static bool s_ask_quit = true;
 static int16_t s_scroll;
 static int16_t s_scroll_max;
 
@@ -375,6 +377,7 @@ void view_init(Window *window) {
   }
 #endif
   s_hints = !persist_exists(PERSIST_KEY_HINTS) || persist_read_bool(PERSIST_KEY_HINTS);
+  s_ask_quit = !persist_exists(PERSIST_KEY_ASK_QUIT) || persist_read_bool(PERSIST_KEY_ASK_QUIT);
   unobstructed_area_service_subscribe((UnobstructedAreaHandlers){
     .change = prv_obstruction_changed,
   }, NULL);
@@ -440,6 +443,17 @@ void view_set_hints(bool hints) {
 void view_set_quit_asking(bool asking) {
   s_quit_asking = asking;
   layer_mark_dirty(s_layer);
+}
+
+void view_set_ask_quit(bool ask) {
+  if (ask != s_ask_quit || !persist_exists(PERSIST_KEY_ASK_QUIT)) {
+    s_ask_quit = ask;
+    persist_write_bool(PERSIST_KEY_ASK_QUIT, ask);
+  }
+}
+
+bool view_ask_quit(void) {
+  return s_ask_quit;
 }
 
 void view_scroll(int16_t delta) {

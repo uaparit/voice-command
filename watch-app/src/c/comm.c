@@ -52,6 +52,10 @@ static void prv_inbox_received(DictionaryIterator *iter, void *context) {
     if (hints) {
       view_set_hints(hints->value->int32 != 0);
     }
+    Tuple *ask_quit = dict_find(iter, MESSAGE_KEY_AskQuit);
+    if (ask_quit) {
+      view_set_ask_quit(ask_quit->value->int32 != 0);
+    }
     if (!s_phone_ready) {
       s_phone_ready = true;
       sound_play(SbSoundShort);

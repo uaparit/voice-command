@@ -53,3 +53,7 @@ void view_set_hints(bool hints);
 
 void view_set_quit_asking(bool asking);
 bool view_quit_asking(void);
+
+// Whether Back asks "Quit?" before leaving; off: Back leaves at once
+void view_set_ask_quit(bool ask);
+bool view_ask_quit(void);

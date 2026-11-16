@@ -20,6 +20,7 @@
 #define CYCLE_MS (5 * PULSE_MS + 3000)
 #define SEND_RETRY_MS 1000
 #define SEND_TRIES 60
+#define CLOSE_MS 1500  // after Back: show "done" briefly, let the ack reach the phone, then leave
 
 typedef struct {
   int32_t id;
@@ -43,7 +44,15 @@ static int s_cycles_left;
 static int s_send_tries;
 static AppTimer *s_ring_timer;
 static AppTimer *s_send_timer;
+static AppTimer *s_close_timer;
 static SbReminder s_current;
+
+static void prv_cancel_close(void) {
+  if (s_close_timer) {
+    app_timer_cancel(s_close_timer);
+    s_close_timer = NULL;
+  }
+}
 
 static void prv_ring_cycle(void *context) {
   s_ring_timer = NULL;
@@ -116,6 +125,7 @@ static bool prv_load(int32_t id, SbReminder *out) {
 }
 
 static void prv_ring(int32_t id) {
+  prv_cancel_close();
   if (!prv_load(id, &s_current)) {
     s_current.text[0] = '\0';
   }
@@ -148,6 +158,7 @@ void reminder_init(void) {
 
 void reminder_deinit(void) {
   prv_stop_ringing();
+  prv_cancel_close();
   if (s_send_timer) {
     app_timer_cancel(s_send_timer);
     s_send_timer = NULL;
@@ -208,15 +219,34 @@ bool reminder_showing(void) {
   return view_state() == SbViewReminder;
 }
 
+static void prv_close(void *context) {
+  s_close_timer = NULL;
+  window_stack_pop(true);  // back to the watchface, not to the start screen
+}
+
+void reminder_cancel_close(void) {
+  prv_cancel_close();
+}
+
 bool reminder_back(void) {
-  if (!reminder_showing()) {
+  SbViewState state = view_state();
+  if (state != SbViewReminder && state != SbViewReminderDone) {
     return false;
   }
   prv_stop_ringing();
   if (s_active_id) {
-    prv_queue_send(-s_active_id);
+    prv_queue_send(-s_active_id);  // tell the phone it was acknowledged here
     s_active_id = 0;
   }
-  view_show(SbViewReminderDone, s_current.text);
+  if (state == SbViewReminder) {
+    // First Back: acknowledge, show it briefly, then leave the app (the user
+    // rarely keeps using Voice Command right after a reminder)
+    view_show(SbViewReminderDone, s_current.text);
+    if (!s_close_timer) {
+      s_close_timer = app_timer_register(CLOSE_MS, prv_close, NULL);
+    }
+  } else {
+    prv_close(NULL);  // already acknowledged: a second Back leaves at once
+  }
   return true;
 }
