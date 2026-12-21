@@ -192,7 +192,14 @@ final class HelpTab {
                 t("„Wo ist mein Handy?“", "“Where is my phone?”"),
                 t("„Handy klingeln lassen“", "“Ring my phone”"),
                 t("„Ich finde mein Handy nicht“", "“I can't find my phone”")));
-        for (LinearLayout group : new LinearLayout[] {call, sms, signal, note, reminder, findPhone}) {
+        LinearLayout light = Ui.subCollapsible(c, t("Taschenlampe", "Flashlight"));
+        light.addView(Ui.hint(c, t("Schaltet die Taschenlampe am Handy an oder aus, ohne Bestätigung.",
+                "Turns the phone's flashlight on or off, without confirmation.")));
+        light.addView(Ui.bullets(c,
+                t("„Taschenlampe an“", "“Flashlight on”"),
+                t("„Taschenlampe aus“", "“Flashlight off”"),
+                t("„Mach das Licht an“", "“Turn on the flashlight”")));
+        for (LinearLayout group : new LinearLayout[] {call, sms, signal, note, reminder, findPhone, light}) {
             Ui.setOpen(group, false);
             commands.addView(group);
         }
@@ -210,8 +217,8 @@ final class HelpTab {
                         + "Back discards; it expires after 60 s"),
                 t("Langer Text in der Vorschau: Up/Down oder mit dem Finger wischen blättert",
                         "Long text in the preview: Up/Down or swipe with your finger to scroll"),
-                t("Anruf: Back legt auf, die Anzeige bleibt bis dahin",
-                        "Call: Back hangs up, the screen stays until then"),
+                t("Anruf: Select legt auf, Back geht zum Startbildschirm ohne aufzulegen",
+                        "Call: Select hangs up, Back returns to the start screen without hanging up"),
                 t("Handy suchen: Back stoppt das Klingeln (oder die Benachrichtigung am Handy)",
                         "Find phone: Back stops the ringing (or the notification on the phone)"),
                 t("Erinnerung auf der Uhr: hat Vorrang vor allem anderen; Back stoppt, Up/Down blättert",

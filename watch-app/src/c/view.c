@@ -37,6 +37,7 @@ static SbMessageKind s_message_kind;
 static bool s_quit_asking;
 static bool s_hints = true;
 static bool s_ask_quit = true;
+static bool s_repeat_hint;  // confirm reached in two-step: Back repeats, not discards
 static int16_t s_scroll;
 static int16_t s_scroll_max;
 
@@ -44,6 +45,13 @@ static const char *const TEXT_FONTS[] = {
   FONT_KEY_GOTHIC_28_BOLD,
   FONT_KEY_GOTHIC_24_BOLD,
   FONT_KEY_GOTHIC_18_BOLD,
+};
+
+// Two-step target: shown big, so start larger than normal body text
+static const char *const TARGET_FONTS[] = {
+  FONT_KEY_BITHAM_42_BOLD,
+  FONT_KEY_GOTHIC_28_BOLD,
+  FONT_KEY_GOTHIC_24_BOLD,
 };
 
 typedef struct {
@@ -82,6 +90,7 @@ static const char *prv_title(void) {
     case SbViewResult:      return s_reply_failed ? L("Fehler", "Error") : L("Verstanden", "Got it");
     case SbViewError:       return L("Fehler", "Error");
     case SbViewNotice:      return L("Hinweis", "Notice");
+    case SbViewTarget:
     case SbViewConfirm:
     case SbViewSending:
     case SbViewSent:
@@ -106,35 +115,47 @@ static const char *prv_title(void) {
   }
 }
 
-static bool prv_signal_banner(void) {
-  return !s_quit_asking && s_message_kind == SbMessageSignal
-         && (s_state == SbViewConfirm || s_state == SbViewSending);
+// One color per message kind, used for title + two-step target
+static GColor prv_kind_color(SbMessageKind kind) {
+  switch (kind) {
+    case SbMessageSignal:   return GColorBlueMoon;
+    case SbMessageReminder: return GColorCyan;
+    case SbMessageNote:
+    case SbMessageList:     return GColorVividViolet;
+    case SbMessageCall:     return GColorVividCerulean;
+    default:                return GColorYellow;  // SMS
+  }
 }
 
+// Reserved: red = error, orange = notice, green = success
 static GColor prv_title_color(void) {
   if (s_quit_asking) {
-    return GColorChromeYellow;
-  }
-  if (prv_signal_banner()) {
-    return GColorBlueMoon;
+    return GColorLightGray;
   }
   switch (s_state) {
-    case SbViewListening:   return GColorRed;
+    case SbViewListening:    return GColorMagenta;
     case SbViewResult:
-    case SbViewSent:        return s_reply_failed ? GColorOrange : GColorGreen;
+    case SbViewSent:         return s_reply_failed ? GColorRed : GColorGreen;
+    case SbViewError:        return GColorRed;
+    case SbViewNotice:       return GColorOrange;
     case SbViewCall:
+    case SbViewRinging:      return GColorGreen;
     case SbViewCallEnded:
-    case SbViewRinging:
-    case SbViewRingStopped: return GColorGreen;
-    case SbViewReminder:    return GColorChromeYellow;
+    case SbViewRingStopped:  return GColorLightGray;
+    case SbViewReminder:     return GColorCyan;
     case SbViewReminderDone: return GColorLightGray;
-    case SbViewError:       return GColorOrange;
-    case SbViewNotice:      return GColorChromeYellow;
+    case SbViewCancelled:    return GColorLightGray;
+    case SbViewTarget:
     case SbViewConfirm:
-    case SbViewSending:     return GColorChromeYellow;
-    case SbViewCancelled:   return GColorLightGray;
-    default:                return GColorPictonBlue;
+    case SbViewSending:      return prv_kind_color(s_message_kind);
+    default:                 return GColorPictonBlue;
   }
+}
+
+// Dark title bars need white text
+static bool prv_dark_title(GColor c) {
+  return gcolor_equal(c, GColorBlueMoon) || gcolor_equal(c, GColorVividViolet)
+      || gcolor_equal(c, GColorMagenta) || gcolor_equal(c, GColorRed);
 }
 
 static const char *prv_body(void) {
@@ -186,25 +207,56 @@ static GSize prv_text_size(const char *text, GFont font, GRect box, GTextOverflo
                         : graphics_text_layout_get_content_size(text, font, box, mode, align);
 }
 
-static GFont prv_fit_font(const char *text, GRect box, unsigned count, GTextAlignment align, bool flow) {
+static GFont prv_fit_font(const char *text, GRect box, const char *const *fonts, unsigned count,
+                          GTextAlignment align, bool flow) {
   for (unsigned i = 0; i < count; i++) {
-    GFont font = fonts_get_system_font(TEXT_FONTS[i]);
+    GFont font = fonts_get_system_font(fonts[i]);
     GSize size = prv_text_size(text, font, GRect(box.origin.x, box.origin.y, box.size.w, 2000),
                                GTextOverflowModeWordWrap, align, flow);
     if (size.h <= box.size.h) {
       return font;
     }
   }
-  return fonts_get_system_font(TEXT_FONTS[count - 1]);
+  return fonts_get_system_font(fonts[count - 1]);
+}
+
+// Call confirm: name big + number, laid out like the two-step target (no head bar)
+static bool prv_call_confirm(void) {
+  return !s_quit_asking && s_state == SbViewConfirm && s_message_kind == SbMessageCall;
 }
 
 // Preview and reminder stay large and scroll, everything else adjusts the font
 static bool prv_preview(void) {
-  return !s_quit_asking
+  return !s_quit_asking && !prv_call_confirm()
          && (s_state == SbViewConfirm || s_state == SbViewReminder || s_state == SbViewReminderDone);
 }
 
+static void prv_draw_call(GContext *ctx, GRect bounds, int16_t bottom) {
+  int16_t side = PBL_IF_ROUND_ELSE(SB_ROUND_SIDE, SB_MARGIN);
+  int16_t top = SB_TITLE_H + SB_MARGIN;
+  int16_t numh = s_text[0] ? SB_HEAD_H : 0;  // number on its own line at the bottom
+  GRect box = GRect(side, top, bounds.size.w - 2 * side, bottom - top - numh);
+  GFont font = prv_fit_font(s_head, box, TARGET_FONTS, ARRAY_LENGTH(TARGET_FONTS), GTextAlignmentCenter, true);
+  GSize size = prv_text_size(s_head, font, GRect(box.origin.x, box.origin.y, box.size.w, 4000),
+                             GTextOverflowModeWordWrap, GTextAlignmentCenter, true);
+  if (size.h < box.size.h) {
+    box.origin.y += (box.size.h - size.h) / 2;
+    box.size.h = s_flow ? bottom - numh - box.origin.y : size.h + 4;
+  }
+  graphics_context_set_text_color(ctx, GColorWhite);
+  graphics_draw_text(ctx, s_head, font, box, GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, s_flow);
+  if (numh) {
+    graphics_draw_text(ctx, s_text, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD),
+                       GRect(side, bottom - numh, bounds.size.w - 2 * side, numh),
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+  }
+}
+
 static void prv_draw_body(GContext *ctx, GRect bounds, int16_t bottom) {
+  if (prv_call_confirm()) {
+    prv_draw_call(ctx, bounds, bottom);
+    return;
+  }
   const char *body = prv_body();
   bool preview = prv_preview();
   int16_t side = preview ? PBL_IF_ROUND_ELSE(SB_ROUND_SIDE, SB_MARGIN) : SB_MARGIN;
@@ -212,7 +264,10 @@ static void prv_draw_body(GContext *ctx, GRect bounds, int16_t bottom) {
   GTextAlignment align = preview ? GTextAlignmentLeft : GTextAlignmentCenter;
   GRect box = GRect(side, top, bounds.size.w - 2 * side, bottom - top);
   bool flow = !preview;
-  GFont font = prv_fit_font(body, box, preview ? PREVIEW_FONTS : ARRAY_LENGTH(TEXT_FONTS), align, flow);
+  const char *const *fonts = s_state == SbViewTarget ? TARGET_FONTS : TEXT_FONTS;
+  unsigned font_count = s_state == SbViewTarget ? ARRAY_LENGTH(TARGET_FONTS)
+                        : preview ? PREVIEW_FONTS : ARRAY_LENGTH(TEXT_FONTS);
+  GFont font = prv_fit_font(body, box, fonts, font_count, align, flow);
   GSize size = prv_text_size(body, font, GRect(box.origin.x, box.origin.y, box.size.w, 4000),
                              GTextOverflowModeWordWrap, align, flow);
   graphics_context_set_text_color(ctx, GColorWhite);
@@ -272,7 +327,7 @@ static void prv_draw_footer(GContext *ctx, GRect bounds, int16_t top, const char
   int16_t side = prv_footer_side(bounds);
   graphics_context_set_fill_color(ctx, background);
   graphics_fill_rect(ctx, GRect(0, top, bounds.size.w, bounds.size.h - top), 0, GCornerNone);
-  graphics_context_set_text_color(ctx, GColorBlack);
+  graphics_context_set_text_color(ctx, prv_dark_title(background) ? GColorWhite : GColorBlack);
   graphics_draw_text(ctx, text, font, GRect(side, top - 2, bounds.size.w - 2 * side, bounds.size.h - top),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
 }
@@ -283,14 +338,21 @@ static const char *prv_key_hint(void) {
     return L("Select: beenden\nBack: zurück", "Select: quit\nBack: return");
   }
   switch (s_state) {
+    case SbViewTarget:
+      return L("Select: Inhalt\nBack: nochmal", "Select: content\nBack: again");
     case SbViewConfirm:
+      if (s_repeat_hint) {
+        return s_message_kind == SbMessageSms || s_message_kind == SbMessageSignal
+            ? L("Select: senden\nBack: nochmal", "Select: send\nBack: again")
+            : L("Select: speichern\nBack: nochmal", "Select: save\nBack: again");
+      }
       switch (s_message_kind) {
         case SbMessageSms:
         case SbMessageSignal: return L("Select: senden\nBack: verwerfen", "Select: send\nBack: discard");
         case SbMessageCall:   return L("Select: anrufen\nBack: verwerfen", "Select: call\nBack: discard");
         default:              return L("Select: speichern\nBack: verwerfen", "Select: save\nBack: discard");
       }
-    case SbViewCall:        return L("Back: auflegen", "Back: hang up");
+    case SbViewCall:        return L("Select: auflegen\nBack: verlassen", "Select: hang up\nBack: leave");
     case SbViewRinging:     return L("Back: stoppen", "Back: stop");
     case SbViewReminder:    return L("Back: stoppen", "Back: stop");
     default:                return NULL;
@@ -321,7 +383,7 @@ static void prv_update_proc(Layer *layer, GContext *ctx) {
   if (!footer && (s_state == SbViewResult || s_state == SbViewSent) && s_reply[0] && !reply_as_title) {
     footer = s_reply;
     footer_font = fonts_get_system_font(SB_REPLY_FONT);
-    footer_color = s_reply_failed ? GColorOrange : GColorWhite;
+    footer_color = s_reply_failed ? GColorRed : GColorWhite;
   }
   int16_t footer_top = bounds.size.h;
   if (footer) {
@@ -350,9 +412,10 @@ static void prv_update_proc(Layer *layer, GContext *ctx) {
     prv_draw_footer(ctx, bounds, footer_top, footer, footer_font, footer_color);
   }
 
-  graphics_context_set_fill_color(ctx, prv_title_color());
+  GColor title_color = prv_title_color();
+  graphics_context_set_fill_color(ctx, title_color);
   graphics_fill_rect(ctx, GRect(0, 0, bounds.size.w, SB_TITLE_H), 0, GCornerNone);
-  graphics_context_set_text_color(ctx, prv_signal_banner() ? GColorWhite : GColorBlack);
+  graphics_context_set_text_color(ctx, prv_dark_title(title_color) ? GColorWhite : GColorBlack);
   graphics_draw_text(ctx, title, fonts_get_system_font(tf->font),
                      GRect((bounds.size.w - title_w) / 2, tf->y + SB_TITLE_DROP, title_w, SB_TITLE_H - tf->y - SB_TITLE_DROP),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
@@ -398,6 +461,7 @@ void view_show(SbViewState state, const char *text) {
   sent_stop();
   s_state = state;
   s_scroll = 0;
+  s_repeat_hint = false;
   snprintf(s_text, sizeof(s_text), "%s", text ? text : "");
   s_head[0] = '\0';
   s_reply[0] = '\0';
@@ -412,15 +476,28 @@ void view_show_confirm(SbMessageKind kind, const char *head, const char *text) {
       snprintf(s_head, sizeof(s_head), "%s", L("Neue Liste", "New list"));
       break;
     case SbMessageReminder:
-      snprintf(s_head, sizeof(s_head), "%s %.40s", L("Um:", "At:"), head);
+      snprintf(s_head, sizeof(s_head), "%.40s", head);
       break;
     case SbMessageNote:
       snprintf(s_head, sizeof(s_head), "In: %.40s", head);
+      break;
+    case SbMessageCall:
+      snprintf(s_head, sizeof(s_head), "%.40s", head);  // name, shown big; number in s_text
       break;
     default:
       snprintf(s_head, sizeof(s_head), "%s %.40s", L("An:", "To:"), head);
       break;
   }
+}
+
+void view_show_target(SbMessageKind kind, const char *head) {
+  s_message_kind = kind;
+  view_show(SbViewTarget, head);
+}
+
+void view_set_repeat_hint(bool repeat) {
+  s_repeat_hint = repeat;
+  view_refresh();
 }
 
 void view_show_result(SbViewState state, const char *text, const char *reply, bool reply_failed) {

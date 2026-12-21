@@ -14,8 +14,8 @@ var hmac = require('./hmac');
 var version = require('./version');
 var reminder = require('./reminder');
 
-var APP_VERSION = '1.0.0';  // like package.json
-var MIN_SERVICE_VERSION = '1.0.0';
+var APP_VERSION = '1.0.2';  // like package.json
+var MIN_SERVICE_VERSION = '1.0.2';
 var MAX_WATCH_REMINDERS = 8;               // wakeups per app
 var MAX_REMINDER_CHARS = 140;              // like MAX_REMINDER_CHARS in the service
 var MAX_REMINDER_TEXT_BYTES = 248;         // watch: 252 bytes, with "..." at most 251
@@ -71,6 +71,7 @@ function cleanSettings(s) {
     url: String(s.url || '').trim(),
     token: String(s.token || '').trim(),
     service: s.service === true,
+    twoStep: s.twoStep === true,
     servicePort: parseInt(s.servicePort, 10) || DEFAULT_PORT,
     serviceKey: String(s.serviceKey || '').trim(),
     tones: s.tones !== false,
@@ -105,6 +106,7 @@ function sendWatchSettings(sent) {
   var s = loadSettings();
   sendToWatch({ Tones: s.tones ? 1 : 0, Dictation: s.stt === 'pebble' ? 1 : 0, Touch: s.touch ? 1 : 0,
     Hints: s.hints ? 1 : 0, AskQuit: s.askQuit ? 1 : 0, German: s.lang === 'de' ? 1 : 0,
+    TwoStep: s.twoStep ? 1 : 0,
     ReminderTone: s.reminderTone ? 1 : 0, ReminderVibe: s.reminderVibe ? 1 : 0 }, sent);
 }
 
@@ -263,20 +265,16 @@ function sendServiceReply(text, status, body) {
 
 var pendingPreview = '';
 var pendingKind = '';
+// Two-step: the current recording's stage (0 single, 1 target, 2 content) and the open target
+var stage = 0;
+var pendingTargetId = '';
 
 function forwardToService(text) {
   postToService('', text, function (status, body) {
     var lines = body.split('\n');
     if (status === 202 && lines.length >= 4) {
       // id, kind, head (recipient, time, list), then the text
-      pendingPreview = lines.slice(3).join('\n');
-      pendingKind = lines[1];
-      sendToWatch({
-        Result: utf8Truncate(pendingPreview, MAX_PREVIEW_BYTES),
-        ConfirmId: lines[0],
-        Kind: KINDS.hasOwnProperty(lines[1]) ? KINDS[lines[1]] : 0,
-        Head: utf8Truncate(lines[2], MAX_HEAD_BYTES)
-      });
+      sendPreview(lines[0], lines);
     } else if (status === 202) {
       sendResult(text, t('Falsche Antwort vom Dienst.', 'Wrong answer from the service.'), true);
     } else {
@@ -290,6 +288,62 @@ function confirmOnService(confirmId) {
     sendServiceReply(pendingPreview, status, body);
     if (status === 200 && pendingKind === 'reminder') {
       syncReminders();
+    }
+  });
+}
+
+function sendPreview(confirmId, lines) {
+  pendingPreview = lines.slice(3).join('\n');
+  pendingKind = lines[1];
+  sendToWatch({
+    Result: utf8Truncate(pendingPreview, MAX_PREVIEW_BYTES),
+    ConfirmId: confirmId,
+    Kind: KINDS.hasOwnProperty(lines[1]) ? KINDS[lines[1]] : 0,
+    Head: utf8Truncate(lines[2], MAX_HEAD_BYTES)
+  });
+}
+
+// Step 1: only the target (kind + recipient / time / list); the watch shows the head big.
+function targetToService(text) {
+  postToService('/target', text, function (status, body) {
+    var lines = body.split('\n');
+    if (status === 202 && lines.length === 3) {
+      pendingTargetId = lines[0];
+      pendingKind = lines[1];
+      sendToWatch({
+        TargetId: lines[0],
+        Kind: KINDS.hasOwnProperty(lines[1]) ? KINDS[lines[1]] : 0,
+        Head: utf8Truncate(lines[2], MAX_HEAD_BYTES)
+      });
+    } else if (status === 202 && lines.length >= 4) {
+      // Everything was said at once: straight to the normal preview
+      sendPreview(lines[0], lines);
+    } else if (status === 404) {
+      sendError(t('Zweistufig braucht einen neueren Voice Command Service.',
+        'Two-step needs a newer Voice Command Service.'));
+    } else {
+      sendServiceReply(text, status, body);
+    }
+  });
+}
+
+// Step 2: the content for the open target -> the normal preview
+function bodyToService(text) {
+  if (!pendingTargetId) {
+    sendError(t('Kein Ziel. Bitte zuerst das Ziel sprechen.', 'No target. Please speak the target first.'));
+    return;
+  }
+  postToService('/body', pendingTargetId + '\n' + text, function (status, body) {
+    var lines = body.split('\n');
+    if (status === 202 && lines.length >= 4) {
+      sendPreview(lines[0], lines);
+    } else if (status === 202) {
+      sendResult(text, t('Falsche Antwort vom Dienst.', 'Wrong answer from the service.'), true);
+    } else if (status === 404) {
+      sendError(t('Zweistufig braucht einen neueren Voice Command Service.',
+        'Two-step needs a newer Voice Command Service.'));
+    } else {
+      sendServiceReply(text, status, body);
     }
   });
 }
@@ -317,10 +371,16 @@ function errorFor(status, authError) {
 }
 
 function handleText(text) {
-  if (loadSettings().service) {
-    forwardToService(text);
-  } else {
+  var mode = stage;
+  stage = 0;
+  if (!loadSettings().service) {
     sendResult(text);
+  } else if (mode === 1) {
+    targetToService(text);
+  } else if (mode === 2) {
+    bodyToService(text);
+  } else {
+    forwardToService(text);
   }
 }
 
@@ -487,6 +547,9 @@ function hangupOnService() {
 
 Pebble.addEventListener('appmessage', function (e) {
   var p = e.payload || {};
+  if (typeof p.Stage === 'number') {
+    stage = p.Stage;
+  }
   if (p.Confirm) {
     confirmOnService(String(p.Confirm));
   } else if (p.Hangup) {

@@ -28,6 +28,7 @@ public final class CommandProcessor {
         String hangup();
         String ring();
         boolean stopRing();
+        String flashlight(boolean on);
         String remind(long atMillis, String text);
         String note(String list, String text);
         String newList(String name);
@@ -54,6 +55,9 @@ public final class CommandProcessor {
     private static final int MAX_PREVIEW_BYTES = 1000;
     public static final String PATH = "/command";
     public static final String CONFIRM_SUFFIX = "/confirm";
+    // Two-step mode: first the target (kind + recipient / time), then the content
+    public static final String TARGET_SUFFIX = "/target";
+    public static final String BODY_SUFFIX = "/body";
     public static final String HANGUP_SUFFIX = "/hangup";
     public static final String STOP_SUFFIX = "/stop";
     public static final String SELF_TEST_SUFFIX = "/selftest";
@@ -96,6 +100,8 @@ public final class CommandProcessor {
     private final Supplier<Long> clock;
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Pending> pending = new ConcurrentHashMap<>();
+    // Two-step targets awaiting their content; kept until confirmed content or expiry
+    private final Map<String, Pending> targets = new ConcurrentHashMap<>();
     // Per thread: actions run without a lock so Signal does not delay hanging up
     private final ThreadLocal<String> lastLog = ThreadLocal.withInitial(() -> "");
 
@@ -115,6 +121,12 @@ public final class CommandProcessor {
         }
         if (path.equals(PATH + CONFIRM_SUFFIX)) {
             return confirm(body.trim());
+        }
+        if (path.equals(PATH + TARGET_SUFFIX)) {
+            return target(body);
+        }
+        if (path.equals(PATH + BODY_SUFFIX)) {
+            return body(body);
         }
         if (path.equals(PATH + HANGUP_SUFFIX)) {
             return hangup();
@@ -181,6 +193,16 @@ public final class CommandProcessor {
                 }
                 return marked(FIND_MARKER, log(200, prefix(test) + I18n.t("Handy klingelt", "Phone is ringing")));
             }
+            case FLASHLIGHT_ON:
+            case FLASHLIGHT_OFF: {
+                boolean on = c.kind == CommandHandler.Kind.FLASHLIGHT_ON;
+                String error = test ? null : actions.flashlight(on);
+                if (error != null) {
+                    return log(422, error);
+                }
+                return log(200, prefix(test) + (on ? I18n.t("Taschenlampe an", "Flashlight on")
+                                                   : I18n.t("Taschenlampe aus", "Flashlight off")));
+            }
             case OTHER_MESSENGER:
                 return log(422, I18n.t(c.message + " geht nicht, nur SMS und Signal",
                         c.message + " is not supported, only SMS and Signal"));
@@ -210,6 +232,94 @@ public final class CommandProcessor {
         }
         return ask(new Pending(Type.REMINDER, time, null, r.text, deadline(), at),
                 I18n.t("Erinnerung ", "Reminder ") + time, time, r.text);
+    }
+
+    // Step 1: recognize kind + recipient (SMS/Signal) or time (reminder) or list (note) and show it.
+    // If the content was spoken too, go straight to the normal confirmation. Everything else
+    // (calls, find my phone, lists, errors) behaves like a single-step command.
+    private LocalHttpServer.Response target(String text) {
+        LocalDateTime now = LocalDateTime.ofInstant(Instant.ofEpochMilli(clock.get()), ZoneId.systemDefault());
+        ReminderParser.Result r = ReminderParser.parseTarget(text, now);
+        if (r != null) {
+            if (r.error != null) {
+                return log(422, r.error);
+            }
+            String time = ReminderParser.describe(r.when, now);
+            long at = r.when.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+            String error = watchReminderError(config.watchReminderTimes(), at);
+            if (error != null) {
+                return log(422, error);
+            }
+            String head = I18n.t("Erinnerung ", "Reminder ") + time;
+            return r.text.isEmpty()
+                    ? askTarget(new Pending(Type.REMINDER, time, null, null, deadline(), at), time)
+                    : ask(new Pending(Type.REMINDER, time, null, r.text, deadline(), at), head, time, r.text);
+        }
+        CommandHandler.Command c = new CommandHandler(config.contacts(), config.noteLists()).parseTarget(text);
+        switch (c.kind) {
+            case SMS:
+            case SIGNAL: {
+                boolean signal = c.kind == CommandHandler.Kind.SIGNAL;
+                Type type = signal ? Type.SIGNAL : Type.SMS;
+                String head = (signal ? "Signal" : "SMS") + I18n.t(" an ", " to ") + c.name;
+                return c.message == null
+                        ? askTarget(new Pending(type, c.name, c.number, null, deadline(), 0), I18n.t("An ", "To ") + c.name)
+                        : ask(new Pending(type, c.name, c.number, c.message, deadline(), 0), head, c.name, c.message);
+            }
+            case NOTE: {
+                String head = I18n.t("Notiz in ", "Note in ") + c.name;
+                return c.message == null
+                        ? askTarget(new Pending(Type.NOTE, c.name, null, null, deadline(), 0), I18n.t("In ", "In ") + c.name)
+                        : ask(new Pending(Type.NOTE, c.name, null, c.message, deadline(), 0), head, c.name, c.message);
+            }
+            default:
+                return command(text);
+        }
+    }
+
+    // Step 2: "<targetId>\n<content>". The target stays so the content can be repeated.
+    private LocalHttpServer.Response body(String raw) {
+        int nl = raw.indexOf('\n');
+        String id = (nl < 0 ? raw : raw.substring(0, nl)).trim();
+        String content = nl < 0 ? "" : raw.substring(nl + 1).trim();
+        expireTargets();
+        Pending t = targets.get(id);
+        if (t == null) {
+            return log(422, I18n.t("Abgelaufen, bitte neu sprechen", "Expired, please speak again"));
+        }
+        targets.put(id, new Pending(t.type, t.name, t.number, null, deadline(), t.remindAt));
+        if (content.isEmpty()) {
+            return log(422, I18n.t("Nichts verstanden", "Nothing understood"));
+        }
+        switch (t.type) {
+            case REMINDER:
+                if (content.codePointCount(0, content.length()) > MAX_REMINDER_CHARS) {
+                    return log(422, I18n.t("Text zu lang (max. 140)", "Text too long (max. 140)"));
+                }
+                return ask(new Pending(Type.REMINDER, t.name, null, content, deadline(), t.remindAt),
+                        I18n.t("Erinnerung ", "Reminder ") + t.name, t.name, content);
+            case NOTE:
+                return ask(new Pending(Type.NOTE, t.name, null, content, deadline(), 0),
+                        I18n.t("Notiz in ", "Note in ") + t.name, t.name, content);
+            case SIGNAL:
+                return ask(new Pending(Type.SIGNAL, t.name, t.number, content, deadline(), 0),
+                        "Signal" + I18n.t(" an ", " to ") + t.name, t.name, content);
+            default:
+                return ask(new Pending(Type.SMS, t.name, t.number, content, deadline(), 0),
+                        "SMS" + I18n.t(" an ", " to ") + t.name, t.name, content);
+        }
+    }
+
+    private LocalHttpServer.Response askTarget(Pending p, String head) {
+        String line = oneLine(head);
+        if (tooLong(line)) {
+            return log(422, I18n.t("Text zu lang, bitte kürzer", "Text too long, please shorten"));
+        }
+        expireTargets();
+        String id = newId();
+        targets.put(id, p);
+        lastLog.set("? " + head + I18n.t(" (Ziel)", " (target)"));
+        return new LocalHttpServer.Response(202, id + "\n" + p.type.name().toLowerCase(Locale.ROOT) + "\n" + line);
     }
 
     static String watchReminderError(List<Long> times, long at) {
@@ -323,6 +433,11 @@ public final class CommandProcessor {
     private void expire() {
         long now = clock.get();
         pending.values().removeIf(p -> p.expires < now);
+    }
+
+    private void expireTargets() {
+        long now = clock.get();
+        targets.values().removeIf(p -> p.expires < now);
     }
 
     private static String prefix(boolean test) {

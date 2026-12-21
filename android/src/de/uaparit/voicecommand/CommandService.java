@@ -1,6 +1,6 @@
 /*
  * Foreground service: starts the HTTP server on 127.0.0.1 and executes the watch app's
- * commands (call, SMS, Signal, reminder, note, find my phone). Also answers the watch
+ * commands (call, SMS, Signal, reminder, note, find my phone, flashlight). Also answers the watch
  * app's requests without a voice command: version, reminders for the watch, status and
  * stop of a reminder. Keeps the log.
  */
@@ -19,6 +19,9 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -126,6 +129,7 @@ public final class CommandService extends Service {
             @Override public String hangup() { return CommandService.this.hangup(); }
             @Override public String ring() { return ringer.start(); }
             @Override public boolean stopRing() { return ringer.stop(); }
+            @Override public String flashlight(boolean on) { return CommandService.this.flashlight(on); }
             @Override public String remind(long atMillis, String text) {
                 return Reminders.add(CommandService.this, atMillis, text);
             }
@@ -300,6 +304,30 @@ public final class CommandService extends Service {
         } catch (SecurityException e) {
             Log.w(TAG, "endCall denied", e);
             return I18n.t("Auflegen nicht erlaubt", "Hanging up not allowed");
+        }
+    }
+
+    // setTorchMode needs no CAMERA permission; use the back camera that has a flash
+    private String flashlight(boolean on) {
+        CameraManager cm = getSystemService(CameraManager.class);
+        if (cm == null) {
+            return I18n.t("Keine Taschenlampe", "No flashlight");
+        }
+        try {
+            for (String id : cm.getCameraIdList()) {
+                CameraCharacteristics ch = cm.getCameraCharacteristics(id);
+                Boolean hasFlash = ch.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                Integer facing = ch.get(CameraCharacteristics.LENS_FACING);
+                if (Boolean.TRUE.equals(hasFlash)
+                        && (facing == null || facing == CameraCharacteristics.LENS_FACING_BACK)) {
+                    cm.setTorchMode(id, on);
+                    return null;
+                }
+            }
+            return I18n.t("Keine Taschenlampe", "No flashlight");
+        } catch (CameraAccessException | IllegalArgumentException | IllegalStateException e) {
+            Log.w(TAG, "setTorchMode failed", e);
+            return I18n.t("Taschenlampe nicht möglich", "Flashlight not available");
         }
     }
 

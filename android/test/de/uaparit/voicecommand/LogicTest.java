@@ -310,6 +310,11 @@ public final class LogicTest {
             {"Erinnere mich an die Wäsche", "Keine Uhrzeit erkannt"},
             {"Erinnere mich um eine Pizza zu holen", "Keine Uhrzeit erkannt"},
             {"Erinnere mich um 18 Uhr", "Kein Text für die Erinnerung"},
+            {"Neuer Alarm morgen um 8", "2026-11-02T08:00 Alarm"},
+            {"Alarm morgen um 8", "2026-11-02T08:00 Alarm"},
+            {"Wecker morgen um 7 Uhr", "2026-11-02T07:00 Wecker"},
+            {"Neuer Alarm morgen um 8 Uhr Zahnarzt", "2026-11-02T08:00 Zahnarzt"},
+            {"Set an alarm for tomorrow at 7 am", "2026-11-02T07:00 Alarm"},
             {"SMS an Lisa: Erinnere mich um 18 Uhr", "kein Befehl"},
             {"Rufe Mama an", "kein Befehl"},
         };
@@ -378,6 +383,16 @@ public final class LogicTest {
             {"Jot down parking level 3", "NOTE Notizen: Parking level 3"},
             {"Ich finde mein Handy nicht", "FIND_PHONE"},
             {"I can't find my phone", "FIND_PHONE"},
+            {"Taschenlampe an", "FLASHLIGHT_ON"},
+            {"Taschenlampe aus", "FLASHLIGHT_OFF"},
+            {"Mach das Licht an", "FLASHLIGHT_ON"},
+            {"Schalte die Taschenlampe aus", "FLASHLIGHT_OFF"},
+            {"Licht einschalten", "FLASHLIGHT_ON"},
+            {"Turn on the flashlight", "FLASHLIGHT_ON"},
+            {"Flashlight off", "FLASHLIGHT_OFF"},
+            {"Turn the torch on", "FLASHLIGHT_ON"},
+            {"Licht", "UNKNOWN"},
+            {"Ruf Licht an", "NO_CONTACT"},
         };
         for (String[] c : examples) check("\"" + c[0] + "\"", parse(help, c[0]), c[1]);
         LocalDateTime noon = LocalDateTime.of(2026, 11, 1, 12, 0);
@@ -551,6 +566,7 @@ public final class LogicTest {
             }
             public String ring() { done.add("ring"); return null; }
             public boolean stopRing() { done.add("stop"); return done.size() == 4; }
+            public String flashlight(boolean on) { done.add("light " + on); return null; }
             public String remind(long at, String t) { done.add("remind " + (at - now) + " " + t); return null; }
             public String note(String l, String t) { done.add("note " + l + " " + t); return null; }
             public String newList(String name) { done.add("list " + name); return null; }
@@ -612,7 +628,10 @@ public final class LogicTest {
         check("Handy suchen", post("/command", "Wo ist mein Handy?"), "200 find\nHandy klingelt");
         check("Klingeln stoppen", post("/command/stop", ""), "200 stopped\nKlingeln gestoppt");
         check("stoppen ohne Klingeln", post("/command/stop", ""), "422 gone\nKlingelt nicht");
-        check("Auflegen, Klingeln ausgeführt", done.toString(), "[hangup, hangup, ring, stop, stop]");
+        check("Taschenlampe an", post("/command", "Taschenlampe an"), "200 Taschenlampe an");
+        check("Taschenlampe aus", post("/command", "Mach das Licht aus"), "200 Taschenlampe aus");
+        check("Auflegen, Klingeln, Licht ausgeführt", done.toString(),
+                "[hangup, hangup, ring, stop, stop, light true, light false]");
         done.clear();
         done.addAll(before);
         test[0] = true;
@@ -656,6 +675,50 @@ public final class LogicTest {
         check("Erinnerung gespeichert", post("/command/confirm", id).matches("200 Erinnerung .* gespeichert"), true);
         check("Erinnerung geplant", done.toString(), "[remind 1200000 Kuchen]");
         check("Erinnerung ohne Zeit", post("/command", "Erinnere mich an den Kuchen"), "422 Keine Uhrzeit erkannt");
+
+        System.out.println("-- Two-step (target then content)");
+        done.clear();
+        r = post("/command/target", "SMS Lisa");
+        String tid = r.substring(4, r.indexOf('\n'));
+        check("Ziel SMS groß", r.replaceAll("^202 \\w+\n", ""), "sms\nAn Lisa");
+        check("Ziel sendet nichts", done.size(), 0);
+        r = post("/command/body", tid + "\nIch komme morgen zum Essen");
+        check("Inhalt -> Vorschau", r.replaceAll("^202 \\w+\n", ""), "sms\nLisa\nIch komme morgen zum Essen");
+        r = post("/command/body", tid + "\nIch komme doch nicht");
+        check("Inhalt wiederholbar, Ziel bleibt", r.replaceAll("^202 \\w+\n", ""), "sms\nLisa\nIch komme doch nicht");
+        String cid = r.substring(4, r.indexOf('\n'));
+        check("gesendet nach Bestätigung", post("/command/confirm", cid), "200 SMS an Lisa gesendet");
+        check("richtiger Inhalt gesendet", done.get(done.size() - 1), "sms 01721111 Ich komme doch nicht");
+        r = post("/command/target", "Signal Lisa");
+        tid = r.substring(4, r.indexOf('\n'));
+        check("Ziel Signal", r.replaceAll("^202 \\w+\n", ""), "signal\nAn Lisa");
+        r = post("/command/body", tid + "\nBis gleich");
+        check("Signal gesendet", post("/command/confirm", r.substring(4, r.indexOf('\n'))), "200 Signal an Lisa gesendet");
+        r = post("/command/target", "Neue Notiz");
+        tid = r.substring(4, r.indexOf('\n'));
+        check("Ziel Notiz", r.replaceAll("^202 \\w+\n", ""), "note\nIn Notizen");
+        r = post("/command/body", tid + "\nKartoffeln kaufen");
+        check("Notiz Vorschau", r.replaceAll("^202 \\w+\n", ""), "note\nNotizen\nKartoffeln kaufen");
+        check("Notiz gespeichert", post("/command/confirm", r.substring(4, r.indexOf('\n'))), "200 Notiz in Notizen gespeichert");
+        r = post("/command/target", "Erinnerung morgen 9 Uhr");
+        tid = r.substring(4, r.indexOf('\n'));
+        check("Ziel Erinnerung mit Zeit", r.replaceAll("^202 \\w+\n", ""), "reminder\nmorgen 09:00");
+        r = post("/command/body", tid + "\nZahnarzt anrufen");
+        check("Erinnerung Vorschau", r.replaceAll("^202 \\w+\n", ""), "reminder\nmorgen 09:00\nZahnarzt anrufen");
+        check("Erinnerung gespeichert", post("/command/confirm", r.substring(4, r.indexOf('\n'))).matches("200 Erinnerung .* gespeichert"), true);
+        check("Ziel mit Inhalt direkt", post("/command/target", "SMS Lisa: Hallo").replaceAll("^202 \\w+\n", ""), "sms\nLisa\nHallo");
+        check("Anruf nicht zweistufig", post("/command/target", "Rufe Mama an"), "200 call\nMama");
+        check("unbekannter Kontakt im Ziel", post("/command/target", "SMS Oma"), "422 Kontakt unbekannt");
+        r = post("/command/target", "SMS Lisa");
+        tid = r.substring(4, r.indexOf('\n'));
+        check("leerer Inhalt abgelehnt", post("/command/body", tid + "\n"), "422 Nichts verstanden");
+        check("Ziel bleibt nach leerem Inhalt", post("/command/body", tid + "\nDoch was")
+                .replaceAll("^202 \\w+\n", ""), "sms\nLisa\nDoch was");
+        r = post("/command/target", "SMS Lisa");
+        tid = r.substring(4, r.indexOf('\n'));
+        now += CommandProcessor.CONFIRM_TIMEOUT_MS + 1;
+        check("Ziel läuft ab", post("/command/body", tid + "\nHallo"), "422 Abgelaufen, bitte neu sprechen");
+        check("Inhalt ohne Ziel", post("/command/body", "xyz\nHallo"), "422 Abgelaufen, bitte neu sprechen");
 
         System.out.println("-- English per request");
         language = "en";

@@ -21,6 +21,7 @@
 #define DICTATED_RETRY_MS 500
 #define DICTATED_MAX 256
 #define PERSIST_KEY_DICTATION 2
+#define PERSIST_KEY_TWO_STEP 9
 
 typedef enum {
   VoiceIdle,
@@ -29,6 +30,7 @@ typedef enum {
   VoiceDictating,
   VoiceRecognizing,
   VoiceConfirm,
+  VoiceTargetConfirm,
   VoiceCall,
 } VoiceState;
 
@@ -41,6 +43,8 @@ static bool s_ringing;
 static bool s_discarding;
 static int s_discard_tries;
 static bool s_dictation;
+static bool s_two_step;
+static int s_phase;  // current recording: 0 single, 1 target, 2 content
 static DictationSession *s_session;
 static char s_dictated[DICTATED_MAX];
 static int s_dictated_tries;
@@ -66,6 +70,7 @@ static void prv_show_error(const char *message) {
 static void prv_error(const char *message) {
   prv_cancel_timer();
   s_state = VoiceIdle;
+  s_phase = 0;
   prv_show_error(message);
 }
 
@@ -93,12 +98,14 @@ static void prv_finish_recording(void) {
 static void prv_confirm_timeout(void *context) {
   s_timer = NULL;
   s_state = VoiceIdle;
+  s_phase = 0;
   view_show(SbViewCancelled, NULL);
 }
 
 static void prv_back_to_start(void *context) {
   s_timer = NULL;
   s_state = VoiceIdle;
+  s_phase = 0;
   view_show(SbViewIdle, NULL);
 }
 
@@ -185,6 +192,7 @@ static void prv_discard(void) {
   prv_cancel_timer();
   bool streaming = s_state == VoiceListening;
   s_state = VoiceIdle;
+  s_phase = 0;
   view_show(SbViewIdle, NULL);
   if (streaming) {
     s_discarding = true;
@@ -275,7 +283,8 @@ static void prv_start_dictation(void) {
   }
 }
 
-static void prv_start(void) {
+// phase: 0 single step, 1 two-step target, 2 two-step content. The phone routes by it.
+static void prv_record(int phase) {
   prv_cancel_timer();
   if (s_discarding) {
     return;
@@ -284,6 +293,8 @@ static void prv_start(void) {
     prv_show_error(L("Keine Verbindung zum Handy.", "No connection to the phone."));
     return;
   }
+  s_phase = phase;
+  comm_send_stage(phase);
   if (s_dictation) {
     prv_start_dictation();
     return;
@@ -299,6 +310,31 @@ static void prv_start(void) {
   }
   s_state = VoiceStarting;
   view_show(SbViewConnecting, NULL);
+}
+
+static void prv_start(void) {
+  prv_record(s_two_step ? 1 : 0);
+}
+
+static void prv_hangup(void) {
+  prv_cancel_timer();
+  s_hanging_up = true;
+  prv_wait_for_answer(comm_send_hangup(), SbViewHangingUp);
+}
+
+static void prv_stop_ring(void) {
+  prv_cancel_timer();
+  s_hanging_up = true;
+  prv_wait_for_answer(comm_send_stop_ring(), SbViewStopping);
+}
+
+// Back during a call: back to the start screen, the call keeps running on the phone
+static void prv_leave_call(void) {
+  prv_cancel_timer();
+  s_state = VoiceIdle;
+  s_hanging_up = false;
+  s_ringing = false;
+  view_show(SbViewIdle, NULL);
 }
 
 void voice_select(void) {
@@ -321,7 +357,13 @@ void voice_select(void) {
       s_sending = true;
       prv_wait_for_answer(comm_send_confirm(s_confirm_id), SbViewSending);
       break;
+    case VoiceTargetConfirm:
+      prv_record(2);  // target accepted: now record the content
+      break;
     case VoiceCall:
+      if (!s_ringing) {
+        prv_hangup();  // Select: hang up, then back to the start screen
+      }
       break;
   }
 }
@@ -337,17 +379,23 @@ bool voice_back(void) {
     return true;
   }
   if (s_state == VoiceCall) {
-    prv_cancel_timer();
-    s_hanging_up = true;
     if (s_ringing) {
-      prv_wait_for_answer(comm_send_stop_ring(), SbViewStopping);
+      prv_stop_ring();  // find phone: Back stops the ringing
     } else {
-      prv_wait_for_answer(comm_send_hangup(), SbViewHangingUp);
+      prv_leave_call();  // Back: back to the start screen without hanging up
     }
+    return true;
+  }
+  if (s_state == VoiceTargetConfirm) {
+    prv_record(1);  // Back: speak the target again
     return true;
   }
   if (s_state != VoiceConfirm) {
     return false;
+  }
+  if (s_phase != 0) {
+    prv_record(s_phase);  // two-step: Back repeats this step (content / target)
+    return true;
   }
   prv_cancel_timer();
   s_state = VoiceIdle;
@@ -363,6 +411,21 @@ void voice_on_confirm_request(SbMessageKind kind, const char *head, const char *
   snprintf(s_confirm_id, sizeof(s_confirm_id), "%s", confirm_id);
   s_state = VoiceConfirm;
   view_show_confirm(kind, head, text);
+  if (s_phase != 0) {
+    view_set_repeat_hint(true);  // two-step: Back repeats the content
+  }
+  prv_pulse();
+  sound_play(SbSoundSuccess);
+  s_timer = app_timer_register(CONFIRM_TIMEOUT_MS, prv_confirm_timeout, NULL);
+}
+
+void voice_on_target(SbMessageKind kind, const char *head) {
+  if (s_state != VoiceRecognizing) {
+    return;
+  }
+  prv_cancel_timer();
+  s_state = VoiceTargetConfirm;
+  view_show_target(kind, head);
   prv_pulse();
   sound_play(SbSoundSuccess);
   s_timer = app_timer_register(CONFIRM_TIMEOUT_MS, prv_confirm_timeout, NULL);
@@ -437,6 +500,7 @@ void voice_abort(void) {
   s_sending = false;
   s_hanging_up = false;
   s_ringing = false;
+  s_phase = 0;
 }
 
 void voice_on_notice(const char *message) {
@@ -453,9 +517,17 @@ void voice_set_dictation(bool enabled) {
   }
 }
 
+void voice_set_two_step(bool enabled) {
+  if (enabled != s_two_step) {
+    s_two_step = enabled;
+    persist_write_bool(PERSIST_KEY_TWO_STEP, enabled);
+  }
+}
+
 void voice_init(void) {
   s_state = VoiceIdle;
   s_dictation = persist_read_bool(PERSIST_KEY_DICTATION);
+  s_two_step = persist_read_bool(PERSIST_KEY_TWO_STEP);
   view_show(SbViewIdle, NULL);
 }
 

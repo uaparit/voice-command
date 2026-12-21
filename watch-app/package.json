@@ -1,7 +1,7 @@
 {
   "name": "voice-command",
   "author": "uaparit Basstardo",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "keywords": [
     "pebble-app"
   ],
@@ -39,6 +39,9 @@
       "German",
       "Kind",
       "Head",
+      "TwoStep",
+      "Stage",
+      "TargetId",
       "Notice",
       "Reminder",
       "ReminderSync",
