@@ -29,4 +29,8 @@ for i in "${!names[@]}"; do
   pebble emu-button --emulator "$PLAT" click select
   sleep 1
 done
-echo "Done. Screenshots in $OUT"
+
+# IMPORTANT: rebuild the normal release pbw, so build/ never keeps the SB_SHOTS
+# test build around (that must never reach the store or a GitHub release).
+pebble build
+echo "Done. Screenshots in $OUT (build/ restored to the normal release build)."

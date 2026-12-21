@@ -14,8 +14,8 @@ var hmac = require('./hmac');
 var version = require('./version');
 var reminder = require('./reminder');
 
-var APP_VERSION = '1.0.2';  // like package.json
-var MIN_SERVICE_VERSION = '1.0.2';
+var APP_VERSION = '1.0.3';  // like package.json
+var MIN_SERVICE_VERSION = '1.0.2';  // service 1.0.2 has flashlight + all endpoints
 var MAX_WATCH_REMINDERS = 8;               // wakeups per app
 var MAX_REMINDER_CHARS = 140;              // like MAX_REMINDER_CHARS in the service
 var MAX_REMINDER_TEXT_BYTES = 248;         // watch: 252 bytes, with "..." at most 251
