@@ -12,6 +12,7 @@ typedef enum {
   SbViewError,
   SbViewNotice,
   SbViewConfirm,
+  SbViewTarget,   // two-step: target shown big, awaiting the content
   SbViewSending,
   SbViewSent,
   SbViewCancelled,
@@ -42,6 +43,12 @@ void view_show(SbViewState state, const char *text);
 void view_show_result(SbViewState state, const char *text, const char *reply, bool reply_failed);
 
 void view_show_confirm(SbMessageKind kind, const char *head, const char *text);
+
+// Two-step: show the recognized target (e.g. "Signal an Lisa") big for confirmation
+void view_show_target(SbMessageKind kind, const char *head);
+
+// For a confirm reached in two-step mode: Back repeats the step instead of discarding
+void view_set_repeat_hint(bool repeat);
 
 void view_scroll(int16_t delta);
 

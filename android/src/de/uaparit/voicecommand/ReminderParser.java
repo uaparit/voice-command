@@ -41,7 +41,9 @@ public final class ReminderParser {
 
     private static final Pattern TRIGGER = Pattern.compile("(?iu)^\\s*(?:(?:bitte|please|hey|ok|okay)[,\\s]+)?"
             + "(?:erinner\\p{L}*\\s+mich|remind\\s+me|(?:set|create|add)\\s+(?:a\\s+)?reminder"
-            + "|(?:neue\\s+|eine\\s+)?erinnerung|reminder|denke?\\s+(?:dran|daran)|vergiss\\s+nicht"
+            + "|(?:neue\\s+|eine\\s+)?erinnerung|reminder"
+            + "|(?:neu\\p{L}*\\s+|ein\\s+|eine\\s+|new\\s+|set\\s+(?:an?\\s+)?)?(alarm|wecker)"
+            + "|denke?\\s+(?:dran|daran)|vergiss\\s+nicht"
             + "|don['’]?t\\s+(?:let\\s+me\\s+)?forget)" + E + "[\\s,:]*");
 
     private static final Pattern FIXED_DURATION = Pattern.compile("(?iu)" + B + "in\\s+(?:"
@@ -170,10 +172,20 @@ public final class ReminderParser {
     }
 
     public static Result parse(String text, LocalDateTime now) {
+        return parse(text, now, false);
+    }
+
+    /** Like parse, but accepts an empty message (two-step target: time only). */
+    public static Result parseTarget(String text, LocalDateTime now) {
+        return parse(text, now, true);
+    }
+
+    private static Result parse(String text, LocalDateTime now, boolean allowEmptyText) {
         Matcher trigger = TRIGGER.matcher(text);
         if (!trigger.find()) {
             return null;
         }
+        String alarm = trigger.group(1);  // "Alarm"/"Wecker": its own text when nothing else is said
         String rest = text.substring(trigger.end()).replace('\n', ' ');
 
         Integer dayOffset = null;
@@ -227,7 +239,10 @@ public final class ReminderParser {
             }
         }
         String message = clean(rest.substring(0, start) + " " + rest.substring(end));
-        if (message.isEmpty()) {
+        if (message.isEmpty() && alarm != null) {
+            message = Character.toUpperCase(alarm.charAt(0)) + alarm.substring(1).toLowerCase(Locale.GERMAN);
+        }
+        if (message.isEmpty() && !allowEmptyText) {
             return new Result(null, null, I18n.t("Kein Text für die Erinnerung", "No text for the reminder"));
         }
         LocalDateTime when = span.minutes >= 0 ? now.plusMinutes(span.minutes) : resolve(span, dayOffset, daytime, now);

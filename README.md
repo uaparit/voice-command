@@ -87,6 +87,7 @@ Pebble app store.
 | New list | "New list: holiday", "Create a list called camping" | yes |
 | Reminder | "Remind me at 6 pm to get the laundry", "Remind me in 20 minutes to check the cake", "Remind me tomorrow morning to call Lisa", "Remind me on Friday at 6 pm to go to the gym", "Don't let me forget the keys tonight" | yes |
 | Find phone | "Find my phone", "Where's my phone?", "Ring my phone", "I can't find my phone" | no |
+| Flashlight | "Flashlight on", "Flashlight off", "Turn on the flashlight", "Taschenlampe an" | no |
 
 - **Contacts** come from the service's own contact list. Say a name the way it is written there, e.g. "Mom" or "Mama".
 - **Reminders without a time** get a default time: morning 8:00, noon 12:00, afternoon 15:00, evening 19:00, a day alone 9:00. Weekdays ("on Friday") and dates ("on May 12th") work; repeating reminders and "next week" do not yet.
@@ -100,7 +101,7 @@ The full list with all phrasings and error messages is in the service app under 
 - **Select or double tap:** start and stop recording, send a preview.
 - **Back while recording:** discards it, the phone does not process it.
 - **Preview:** Select sends, Back discards; Up/Down scroll a long text; a footer names the buttons (setting "Button hints"). A preview expires after 60 s.
-- **Call view:** Back hangs up. **Find phone:** Back stops the ringing.
+- **Call view:** Select hangs up, Back returns to the start screen without hanging up (the call keeps running on the phone). **Find phone:** Back stops the ringing.
 - **Reminder ringing:** takes priority over everything else; Back stops it, Up/Down scroll the text.
 - **Sounds:** 1 short ready, 2 short recognized, 3 short sent, 1 long error. Silent during quiet time and can be turned off. The Round 2 has no speaker; it only vibrates.
 

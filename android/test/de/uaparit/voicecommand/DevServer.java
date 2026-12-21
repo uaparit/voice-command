@@ -27,6 +27,7 @@ public final class DevServer {
             public String hangup() { System.out.println("HANG UP"); return ++ends[0] % 2 == 0 ? CommandProcessor.NO_CALL : null; }
             public String ring() { System.out.println("RING"); return null; }
             public boolean stopRing() { System.out.println("STOP RINGING"); return ++ends[0] % 2 != 0; }
+            public String flashlight(boolean on) { System.out.println("FLASHLIGHT " + on); return null; }
             public String remind(long at, String t) { System.out.println("REMINDER " + at + ": " + t); return null; }
             public String note(String l, String t) {
                 System.out.println("NOTE " + l + ": " + t);

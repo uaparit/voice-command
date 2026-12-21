@@ -1,6 +1,6 @@
 /*
  * Understands the spoken text (German and English) and returns a command:
- * call, SMS, Signal, note, new list, find my phone, hang up. Executes nothing itself.
+ * call, SMS, Signal, note, new list, find my phone, flashlight. Executes nothing itself.
  * Contacts and list names are matched tolerantly (endings, one typo).
  * No Android, tested in LogicTest.
  */
@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 public final class CommandHandler {
 
     public enum Kind {
-        CALL, CALL_ASK, SMS, SIGNAL, FIND_PHONE, NOTE, NEW_LIST,
+        CALL, CALL_ASK, SMS, SIGNAL, FIND_PHONE, NOTE, NEW_LIST, FLASHLIGHT_ON, FLASHLIGHT_OFF,
         UNKNOWN, NO_CONTACT, NO_MESSAGE, NO_NOTE_TEXT, NO_LIST, NO_LIST_NAME, LIST_EXISTS, OTHER_MESSENGER
     }
 
@@ -49,6 +49,16 @@ public final class CommandHandler {
     private static final List<String> FIND_WORDS = Arrays.asList(
             "such", "suche", "suchen", "find", "finde", "finden", "klingel", "klingeln", "wo", "where", "where's",
             "ring", "orte", "orten", "verlegt", "locate", "ping", "lost");
+    // Flashlight: only these words besides on/off and fillers, so it runs without confirmation
+    private static final List<String> LIGHT_WORDS = Arrays.asList(
+            "taschenlampe", "taschenlicht", "lampe", "licht", "flashlight", "torch", "flash", "light");
+    private static final List<String> LIGHT_ON = Arrays.asList(
+            "an", "ein", "anmachen", "anschalten", "einschalten", "on", "enable");
+    private static final List<String> LIGHT_OFF = Arrays.asList(
+            "aus", "ausmachen", "ausschalten", "abschalten", "off", "disable");
+    private static final List<String> LIGHT_FILLERS = Arrays.asList(
+            "mach", "mache", "schalt", "schalte", "turn", "die", "das", "the", "bitte", "please", "mal", "jetzt",
+            "now", "mein", "meine", "my", "kannst", "du", "can", "could", "you", "hey", "ok", "okay");
     // "nicht"/"can't" only here: "Ich finde mein Handy nicht", "I can't find my phone"
     private static final List<String> FIND_FILLERS = Arrays.asList(
             "ist", "is", "lass", "lassen", "mein", "meine", "my", "das", "the", "bitte", "please", "mal", "ich",
@@ -140,6 +150,10 @@ public final class CommandHandler {
         if (isFindPhone(w)) {
             return new Command(Kind.FIND_PHONE, null, null, null);
         }
+        Boolean light = flashlight(w);
+        if (light != null) {
+            return new Command(light ? Kind.FLASHLIGHT_ON : Kind.FLASHLIGHT_OFF, null, null, null);
+        }
         boolean signal = w.contains("signal");
         if (signal || hasSmsWord(w) || messengerAt(w, 0) != null) {
             Match match = findRecipient(w);
@@ -178,6 +192,43 @@ public final class CommandHandler {
         }
         // Only a similar name ("Markt" for Mark): ask first instead of calling the wrong person
         return new Command(sure ? Kind.CALL : Kind.CALL_ASK, title(contact.getKey()), contact.getValue(), null);
+    }
+
+    /**
+     * Two-step target: only kind and recipient, the message may be missing. SMS/Signal keep their
+     * kind even without a message (parse() returns NO_MESSAGE there); a note without text becomes
+     * a NOTE target. Everything else (calls, find my phone, lists, errors) is left to parse().
+     */
+    public Command parseTarget(String text) {
+        List<String> w = words(text);
+        if (newListEnd(w) > 0) {
+            return parse(text);  // a list has no separate content: single-step
+        }
+        int note = noteEnd(w);
+        if (note > 0) {
+            Command c = note(text, w, note);
+            return c.kind == Kind.NO_NOTE_TEXT ? new Command(Kind.NOTE, c.name, null, null) : c;
+        }
+        boolean signal = w.contains("signal");
+        if (signal || hasSmsWord(w) || messengerAt(w, 0) != null) {
+            Match match = findRecipient(w);
+            String messenger = messengerAt(w, 0);
+            if (messenger == null && match != null && !colonAfter(text, match.end)) {
+                messenger = messengerAt(w, match.end);
+            }
+            if (messenger != null) {
+                return new Command(Kind.OTHER_MESSENGER, null, null, messenger);
+            }
+            if (match == null) {
+                return new Command(Kind.NO_CONTACT, null, null, null);
+            }
+            Map.Entry<String, String> contact = match.contact;
+            String message = messageAfter(text, match.end);
+            boolean viaSignal = signal && (!hasSmsWord(w) || mentionsSignal(w, match.end));
+            return new Command(viaSignal ? Kind.SIGNAL : Kind.SMS, title(contact.getKey()), contact.getValue(),
+                    message.isEmpty() ? null : message);
+        }
+        return parse(text);  // calls, find my phone, unknown
     }
 
     private Command newList(String text, int end) {
@@ -383,6 +434,24 @@ public final class CommandHandler {
             i += 2;
         }
         return i;
+    }
+
+    /** on/off for a flashlight command, else null (only light + on/off + fillers, nothing else). */
+    static Boolean flashlight(List<String> w) {
+        boolean light = false;
+        Boolean on = null;
+        for (String x : w) {
+            if (LIGHT_WORDS.contains(x)) {
+                light = true;
+            } else if (LIGHT_ON.contains(x)) {
+                on = true;
+            } else if (LIGHT_OFF.contains(x)) {
+                on = false;
+            } else if (!LIGHT_FILLERS.contains(x)) {
+                return null;
+            }
+        }
+        return light && on != null ? on : null;
     }
 
     static boolean isFindPhone(List<String> w) {

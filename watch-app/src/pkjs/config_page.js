@@ -128,6 +128,13 @@ module.exports = function buildConfigPage(version, lang, speaker) {
     '<div class="hint">' + t('An: Die Uhr fragt vor jedem Anruf, Select wählt. Aus: Ein eindeutiger Name wird ' +
     'sofort angerufen.', 'On: the watch asks before every call, Select dials. Off: a clear name is called ' +
     'right away.') + '</div>' +
+    '<label class="check"><input id="twoStep" type="checkbox"> ' +
+    t('Zweistufig (Ziel, dann Inhalt)', 'Two-step (target, then content)') + '</label>' +
+    '<div class="hint">' + t('An: Erst das Ziel einsprechen und bestätigen (z. B. „Signal Lisa“ oder ' +
+    '„Erinnerung morgen 9 Uhr“), dann den Inhalt. So wird der Empfänger vor der langen Nachricht geprüft. ' +
+    'Jeder Schritt lässt sich mit Back wiederholen. Anrufe bleiben einstufig.',
+    'On: first speak and confirm the target (e.g. “Signal Lisa” or “Reminder tomorrow 9”), then the content. ' +
+    'This checks the recipient before the long message. Back repeats either step. Calls stay single-step.') + '</div>' +
     '</div>' +
 
     '<div id="panel-reminders" class="box"><h2>' + t('Erinnerungen', 'Reminders') + '</h2>' +
@@ -201,7 +208,8 @@ module.exports = function buildConfigPage(version, lang, speaker) {
     '$("useService").checked=s.service===true;$("port").value=s.servicePort||1821;' +
     '$("key").value=s.serviceKey||"";$("tones").checked=s.tones!==false;$("touch").checked=s.touch!==false;$("hints").checked=s.hints!==false;' +
     '$("askQuit").checked=s.askQuit!==false;' +
-    '$("confirmCalls").checked=s.confirmCalls!==false;$("reminderSound").value=s.reminderSound||"alarm";' +
+    '$("confirmCalls").checked=s.confirmCalls!==false;$("twoStep").checked=s.twoStep===true;' +
+    '$("reminderSound").value=s.reminderSound||"alarm";' +
     '$("reminderDevice").value=s.reminderDevice||"watch";' +
     '$("reminderTone").checked=s.reminderTone!==false;$("reminderVibe").checked=s.reminderVibe!==false;' +
     '$("countN").textContent=s.reminderCount;' +
@@ -250,7 +258,7 @@ module.exports = function buildConfigPage(version, lang, speaker) {
     'service:$("useService").checked,servicePort:parseInt($("port").value,10)||1821,' +
     'serviceKey:$("key").value.trim(),tones:$("tones").checked,touch:$("touch").checked,hints:$("hints").checked,' +
     'askQuit:$("askQuit").checked,' +
-    'confirmCalls:$("confirmCalls").checked,reminderSound:$("reminderSound").value,' +
+    'confirmCalls:$("confirmCalls").checked,twoStep:$("twoStep").checked,reminderSound:$("reminderSound").value,' +
     'reminderDevice:$("reminderDevice").value,reminderTone:$("reminderTone").checked,' +
     'reminderVibe:$("reminderVibe").checked};' +
     'location.href="pebblejs://close#"+encodeURIComponent(JSON.stringify(r));};' +

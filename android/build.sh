@@ -7,8 +7,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION_NAME=1.0.0
-VERSION_CODE=1
+VERSION_NAME=1.0.2
+VERSION_CODE=2
 SDK=${ANDROID_HOME:-${HOME:-}/android-sdk}
 BT=$SDK/build-tools/35.0.1
 JAR=$SDK/platforms/android-35/android.jar

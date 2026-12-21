@@ -12,6 +12,9 @@ bool comm_send_hangup(void);
 
 bool comm_send_stop_ring(void);
 
+// Tells PKJS the stage of the next recording: 0 single, 1 two-step target, 2 content
+bool comm_send_stage(int stage);
+
 typedef void (*SbCommSentHandler)(bool delivered);
 
 bool comm_send_discard(SbCommSentHandler done);

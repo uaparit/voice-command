@@ -9,6 +9,11 @@ void voice_deinit(void);
 
 void voice_set_dictation(bool enabled);
 
+void voice_set_two_step(bool enabled);
+
+// Two-step step 1 result: the recognized target (kind + recipient / time / list)
+void voice_on_target(SbMessageKind kind, const char *head);
+
 void voice_select(void);
 
 // true if something was discarded or left; otherwise the app asks whether to quit

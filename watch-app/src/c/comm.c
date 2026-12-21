@@ -56,10 +56,22 @@ static void prv_inbox_received(DictionaryIterator *iter, void *context) {
     if (ask_quit) {
       view_set_ask_quit(ask_quit->value->int32 != 0);
     }
+    Tuple *two_step = dict_find(iter, MESSAGE_KEY_TwoStep);
+    if (two_step) {
+      voice_set_two_step(two_step->value->int32 != 0);
+    }
     if (!s_phone_ready) {
       s_phone_ready = true;
       sound_play(SbSoundShort);
     }
+    return;
+  }
+  Tuple *target = dict_find(iter, MESSAGE_KEY_TargetId);
+  if (target) {
+    Tuple *kind = dict_find(iter, MESSAGE_KEY_Kind);
+    Tuple *head = dict_find(iter, MESSAGE_KEY_Head);
+    voice_on_target(kind ? (SbMessageKind)kind->value->int32 : SbMessageSms,
+                    head && head->type == TUPLE_CSTRING ? head->value->cstring : "");
     return;
   }
   t = dict_find(iter, MESSAGE_KEY_Result);
@@ -122,6 +134,15 @@ static void prv_outbox_sent(DictionaryIterator *iter, void *context) {
 static void prv_outbox_failed(DictionaryIterator *iter, AppMessageResult reason, void *context) {
   APP_LOG(APP_LOG_LEVEL_WARNING, "Send failed: %d", (int)reason);
   prv_after_send(false);
+}
+
+bool comm_send_stage(int stage) {
+  DictionaryIterator *iter;
+  if (app_message_outbox_begin(&iter) != APP_MSG_OK) {
+    return false;
+  }
+  dict_write_int32(iter, MESSAGE_KEY_Stage, stage);
+  return app_message_outbox_send() == APP_MSG_OK;
 }
 
 bool comm_send_confirm(const char *confirm_id) {
